@@ -1,5 +1,19 @@
 # ts-order
 
+## 0.2.0
+
+### Minor Changes
+
+- [#7](https://github.com/jaydenfyi/ts-order/pull/7) [`a9a61a8`](https://github.com/jaydenfyi/ts-order/commit/a9a61a8b94091382b741f0db6e6e1dee1399e20d) Thanks [@jaydenfyi](https://github.com/jaydenfyi)! - `by` accepts a direction in place of its options: `.by((u) => u.age, 'desc')` means `.by((u) => u.age, { direction: 'desc' })`. This works for `Order.by`, `order.by()` and the comparator `by`. An inline `compare` option now also type-checks when the selector's parameter is inferred, as in `new Order<Customer>().by((c) => c.address, { compare: (a, b) => … })`.
+
+    If you use `Parameters<...>` to extract the second argument of `by`, the last overload now includes `Direction` and `undefined`. Use `KeyOptions<K, T>` for the options object or `KeyOptionsWithCompare<K, T>` when you require a comparator.
+
+- [#8](https://github.com/jaydenfyi/ts-order/pull/8) [`b54b5c9`](https://github.com/jaydenfyi/ts-order/commit/b54b5c9c589d44e6e74506a7ee9a392ff5dac781) Thanks [@jaydenfyi](https://github.com/jaydenfyi)! - Add `ts-order/match`, which builds an `Order` from ts-pattern patterns. Each case adds a group: `match<Shape>().with({ kind: 'square' }, (o) => o.by((s) => s.side)).with({ kind: 'circle' }).exhaustive()` sorts squares by side, then circles. Cases narrow the item type and `.exhaustive()` checks coverage as in ts-pattern. ts-pattern 5.5 or later is an optional peer dependency, needed only for this entry.
+
+### Patch Changes
+
+- [#8](https://github.com/jaydenfyi/ts-order/pull/8) [`b54b5c9`](https://github.com/jaydenfyi/ts-order/commit/b54b5c9c589d44e6e74506a7ee9a392ff5dac781) Thanks [@jaydenfyi](https://github.com/jaydenfyi)! - `sort()` calls a predicate that several steps share once per item, as compiled orders do. A `when()` guard and the steps it guards share one predicate, so orders with `when()` sort about 5 to 9% faster.
+
 ## 0.1.0
 
 ### Minor Changes

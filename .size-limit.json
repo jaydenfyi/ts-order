@@ -4,7 +4,7 @@
 		"path": "dist/index.js",
 		"import": "{ Order }",
 		"gzip": true,
-		"limit": "900 B"
+		"limit": "930 B"
 	},
 	{
 		"name": "ts-order/comparator",
@@ -23,6 +23,6 @@
 		"name": "ts-order/compile",
 		"path": "dist/compile.js",
 		"gzip": true,
-		"limit": "1.7 kB"
+		"limit": "1.75 kB"
 	}
 ]

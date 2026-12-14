@@ -168,17 +168,14 @@ export class Order<T> {
 		selectorFn: (item: T) => K,
 		argument?: Direction | KeyOptions<K, T>,
 	): Order<T> {
-		// A direction has none of the option fields, so they read as undefined.
-		const options = argument as KeyOptions<K, T> | undefined;
+		const options =
+			typeof argument === 'string' ? { direction: argument } : argument;
 		const custom = options?.compare;
 		return Order._from([
 			...this._steps,
 			{
 				key: selectorFn,
-				direction:
-					argument === 'desc' || options?.direction === 'desc'
-						? -1
-						: 1,
+				direction: options?.direction === 'desc' ? -1 : 1,
 				compare: custom as Comparator<unknown> | undefined,
 				predicate: options?.predicate,
 				nulls:

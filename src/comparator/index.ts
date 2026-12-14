@@ -257,16 +257,14 @@ export function by<T, K>(
 	key: (v: T) => K,
 	argument?: Direction | KeyOptions<K, T>,
 ): Comparator<T> {
-	// A direction has none of the option fields, so they read as undefined.
-	const options = argument as KeyOptions<K, T> | undefined;
+	const options =
+		typeof argument === 'string' ? { direction: argument } : argument;
 	const custom = options?.compare;
 	// Missing keys are handled below, so the default needs only `<` and `>`.
 	const compareFn: Comparator<K> = custom ?? relational;
 	const predicate = options?.predicate;
 	const compareFnWithDirection =
-		argument === 'desc' || options?.direction === 'desc'
-			? reverse(compareFn)
-			: compareFn;
+		options?.direction === 'desc' ? reverse(compareFn) : compareFn;
 	// Handle missing keys before the direction applies, so `desc` does not move them.
 	// A custom comparator with no `nulls` option receives missing keys unchanged.
 	const nulls =

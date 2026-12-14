@@ -58,6 +58,16 @@ describe('default-compare keys', () => {
 	});
 
 	it('infers an inline compare option when the selector parameter is inferred', () => {
+		const order: Order<User> = Order.by((user) => user.address, {
+			compare: (a, b) => a.city.localeCompare(b.city),
+		});
+		const users: User[] = [];
+		order.sort(users);
+		users.sort(
+			by((user) => user.address, {
+				compare: (a, b) => a.city.localeCompare(b.city),
+			}),
+		);
 		new Order<User>().by((user) => user.address, {
 			compare: (a, b) => {
 				expectTypeOf(a).toEqualTypeOf<{ city: string }>();

@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { number } from './comparator/index.js';
+import { by, number } from './comparator/index.js';
 import { Order } from './order.js';
 import { distinctSorts, permutations } from './testing.js';
 
@@ -264,6 +264,40 @@ describe('Order.compare', () => {
 		expect(keyed).not.toHaveBeenCalled();
 		expect(fallback).not.toHaveBeenCalled();
 	});
+
+	it('ignores String.prototype options when given a direction', () => {
+		const previous = Object.getOwnPropertyDescriptor(
+			String.prototype,
+			'compare',
+		);
+		Object.defineProperty(String.prototype, 'compare', {
+			configurable: true,
+			value: (a: number, b: number) => b - a,
+		});
+		try {
+			const key = (n: number) => n;
+			expect(Order.by(key, 'desc').sort([1, 2])).toEqual([2, 1]);
+			expect([1, 2].sort(by(key, 'desc'))).toEqual([2, 1]);
+		} finally {
+			if (previous)
+				Object.defineProperty(String.prototype, 'compare', previous);
+			else Reflect.deleteProperty(String.prototype, 'compare');
+		}
+	});
+
+	it('accepts a direction in place of options', () => {
+		type Item = { value: number | null };
+		const value = (item: Item) => item.value;
+		const items: Item[] = [{ value: 1 }, { value: null }, { value: 3 }];
+		const asc = new Order<Item>().by(value, 'asc');
+		const desc = Order.by(value, 'desc');
+		expect(asc.sort(items).map(value)).toEqual([1, 3, null]);
+		expect(desc.sort(items).map(value)).toEqual([3, 1, null]);
+		expect([...items].sort(desc.compare)).toEqual(
+			Order.by(value, { direction: 'desc' }).sort(items),
+		);
+	});
+
 	it('does not mutate the original order when chaining with by()', () => {
 		type Item = { primary: number; secondary: number };
 		const base = Order.by<Item, number>((item) => item.primary);

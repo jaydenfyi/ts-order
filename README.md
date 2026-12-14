@@ -353,7 +353,7 @@ Builds an `Order` from [ts-pattern](https://github.com/gvergnaud/ts-pattern) pat
 npm install ts-pattern
 ```
 
-`ts-order/match` needs ts-pattern 5.5 or later as a peer dependency. The other entries do not use it.
+`ts-order/match` needs ts-pattern 5.5 or later as a peer dependency. The other entries do not use it. For TypeScript projects, the match entry requires TypeScript 5.4 or later for `NoInfer`.
 
 ```ts
 import { P } from 'ts-pattern';

@@ -308,6 +308,81 @@ describe('match short build types', () => {
 	const byId = Order.by((x: { id: number }) => x.id);
 	const bySide = Order.by((s: Square) => s.side);
 
+	it('does not infer a smaller group from a callback', () => {
+		const hasId = (s: Shape) => s.id > 0;
+		// @ts-expect-error -- the wildcard also matches non-squares
+		match<Shape>().with(P._, () => bySide);
+		// @ts-expect-error -- the callback cannot require a narrower input either
+		match<Shape>().with(P._, (o: Order<Square>) => o);
+		match<Shape>().with(
+			{ kind: 'circle' },
+			{ kind: 'square' },
+			// @ts-expect-error -- the group includes circles
+			() => bySide,
+		);
+		// @ts-expect-error -- the guard does not narrow to squares
+		match<Shape>().with(P._, hasId, () => bySide);
+		// @ts-expect-error -- the predicate does not narrow to squares
+		match<Shape>().when(hasId, () => bySide);
+	});
+
+	it('does not widen the group to the parameter of a boolean predicate', () => {
+		const valid = (value: any): boolean => !!value;
+		// @ts-expect-error -- a boolean predicate still allows non-squares
+		match<Shape>().when(valid, bySide);
+		// @ts-expect-error -- the wildcard still accepts every shape
+		match<Shape>().with(P._, valid, () => bySide);
+		match<Shape>().with({ kind: 'square' }, valid, (o) => {
+			expectTypeOf(o).toEqualTypeOf<Order<Square>>();
+			return o;
+		});
+	});
+
+	it('only excludes values covered by both pattern and guard', () => {
+		const isNumber = (x: unknown): x is number => typeof x === 'number';
+		const partial = match<number | string>().with(
+			P.number.gt(10),
+			isNumber,
+			(o) => {
+				expectTypeOf(o).toEqualTypeOf<Order<number>>();
+				return o;
+			},
+		);
+		partial.otherwise((o) => {
+			expectTypeOf(o).toEqualTypeOf<Order<number | string>>();
+			return o;
+		});
+		// @ts-expect-error -- numbers up to 10 are still unhandled
+		partial.with(P.string).exhaustive();
+		const byNumber = Order.by((n: number) => n);
+		const direct = match<number>().with(
+			P.number.gt(10),
+			isNumber,
+			byNumber,
+		);
+		// @ts-expect-error -- the direct order has the same coverage
+		direct.exhaustive();
+		match<number | string>()
+			.with(P.number, isNumber, byNumber)
+			.with(P.string)
+			.exhaustive();
+	});
+
+	it('keeps the pattern and previous exclusions with a broader guard', () => {
+		const isShape = (s: Shape | null): s is Shape => s !== null;
+		match<Shape>()
+			.with({ kind: 'square' }, isShape, bySide)
+			.with({ kind: 'circle' }, isShape, (o) => {
+				expectTypeOf(o).toEqualTypeOf<Order<Circle>>();
+				return o;
+			})
+			.when(isShape, (o) => {
+				expectTypeOf(o).toEqualTypeOf<Order<Triangle>>();
+				return o;
+			})
+			.exhaustive();
+	});
+
 	it('narrows and removes values the same with no .when() build', () => {
 		match<Shape>()
 			.when((s): s is Circle => s.kind === 'circle')

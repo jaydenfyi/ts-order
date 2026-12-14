@@ -1,5 +1,5 @@
 import { isMatching, P } from 'ts-pattern';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { compile } from './compiled-order.js';
 import { match } from './match.js';
 import { Order } from './order.js';
@@ -43,6 +43,34 @@ describe('match', () => {
 	it('sorts groups in case order, within each group by its order, then by the steps after', () => {
 		for (const sorted of sorts(byShape, shapes)) {
 			expect(ids(sorted)).toEqual([5, 7, 3, 4, 1, 2, 6]);
+		}
+	});
+
+	it('checks the group before running a step predicate', () => {
+		const order = match<Shape>()
+			.with({ kind: 'circle' })
+			.with({ kind: 'square' }, (o) =>
+				o.by((s) => s.side, {
+					predicate: (s) => s.side.toFixed() === '7',
+				}),
+			)
+			.otherwise();
+		for (const sorted of sorts(order, shapes)) {
+			expect(ids(sorted)).toEqual([1, 4, 5, 7, 3, 2, 6]);
+		}
+	});
+
+	it('accepts orders from another copy of the package', async () => {
+		vi.resetModules();
+		const { Order: OtherOrder } = await import('./order.js');
+		expect(OtherOrder).not.toBe(Order);
+		const byValue = OtherOrder.by((n: number) => n);
+		const order = match<number>()
+			.with(P.number.gt(3), byValue)
+			.when((n) => n > 1, byValue)
+			.otherwise(byValue);
+		for (const sorted of sorts(order, [5, 4, 3, 2, 1, 0])) {
+			expect(sorted).toEqual([4, 5, 2, 3, 0, 1]);
 		}
 	});
 

@@ -43,12 +43,15 @@ type NarrowAny<R, ps extends readonly any[]> = ps[number] extends infer p
 		: never
 	: never;
 
-/** A type guard's narrowed type, or for any other predicate its parameter type. */
-type GuardValue<F> = F extends ((value: any) => value is infer b)
-	? b
-	: F extends (value: infer a) => unknown
-		? a
-		: never;
+// A boolean predicate's parameter may be wider than the group, even `any`.
+type Guarded<V, G> = G extends ((value: any) => value is infer N) ? V & N : V;
+
+/** A guard can only exclude values the pattern guarantees to match. */
+type AfterGuard<T, R, H extends any[], G, Covered = unknown> = G extends ((
+	value: any,
+) => value is infer N)
+	? OrderMatch<T, Exclude<R, Covered & N>, [...H, Covered & N]>
+	: OrderMatch<T, R, H>;
 
 /**
  * A builder of an order made of groups, one per `.with()` case. `T` is the
@@ -69,7 +72,7 @@ export interface OrderMatch<T, R, H extends any[] = []> {
 	 */
 	with<const p extends P.Pattern<R>, V extends Narrow<R, p>>(
 		pattern: PatternParam<R, p>,
-		build: Build<V>,
+		build: Build<NoInfer<V>>,
 	): Handled<p, V> extends infer h
 		? OrderMatch<T, Exclude<R, h>, [...H, h]>
 		: never;
@@ -87,14 +90,12 @@ export interface OrderMatch<T, R, H extends any[] = []> {
 	with<
 		const p extends P.Pattern<R>,
 		guard extends (value: Narrow<R, p>) => unknown,
-		V extends GuardValue<guard>,
+		V extends Guarded<Narrow<R, p>, guard>,
 	>(
 		pattern: PatternParam<R, p>,
 		guard: guard,
-		build: Build<V>,
-	): guard extends ((value: any) => value is infer n)
-		? OrderMatch<T, Exclude<R, n>, [...H, n]>
-		: OrderMatch<T, R, H>;
+		build: Build<NoInfer<V>>,
+	): AfterGuard<T, R, H, guard, Handled<p, Narrow<R, p>>>;
 	/**
 	 * Add the next group: the items that match `pattern` and pass `guard`,
 	 * sorted by `order`. `order` can be for a wider type than the group's.
@@ -102,15 +103,13 @@ export interface OrderMatch<T, R, H extends any[] = []> {
 	with<
 		const p extends P.Pattern<R>,
 		guard extends (value: Narrow<R, p>) => unknown,
-		V extends GuardValue<guard>,
+		V extends Guarded<Narrow<R, p>, guard>,
 		S,
 	>(
 		pattern: PatternParam<R, p>,
 		guard: guard,
 		order: Order<S> & ([V] extends [S] ? unknown : never),
-	): guard extends ((value: any) => value is infer n)
-		? OrderMatch<T, Exclude<R, n>, [...H, n]>
-		: OrderMatch<T, R, H>;
+	): AfterGuard<T, R, H, guard, Handled<p, Narrow<R, p>>>;
 	/** Add the next group: the items that match any of the patterns, in no order of their own. */
 	with<
 		const ps extends readonly [
@@ -133,7 +132,7 @@ export interface OrderMatch<T, R, H extends any[] = []> {
 		],
 		V extends NarrowAny<R, ps>,
 	>(
-		...args: [...patterns: ps, build: Build<V>]
+		...args: [...patterns: ps, build: Build<NoInfer<V>>]
 	): HandledAll<ps, V> extends infer hs extends any[]
 		? OrderMatch<T, Exclude<R, hs[number]>, [...H, ...hs]>
 		: never;
@@ -158,22 +157,18 @@ export interface OrderMatch<T, R, H extends any[] = []> {
 	 * Add the next group: the items that pass `predicate` and no earlier case.
 	 * `build`, if given, sorts within the group.
 	 */
-	when<pred extends (value: R) => unknown, V extends GuardValue<pred>>(
+	when<pred extends (value: R) => unknown, V extends Guarded<R, pred>>(
 		predicate: pred,
-		build?: Build<V>,
-	): pred extends ((value: any) => value is infer n)
-		? OrderMatch<T, Exclude<R, n>, [...H, n]>
-		: OrderMatch<T, R, H>;
+		build?: Build<NoInfer<V>>,
+	): AfterGuard<T, R, H, pred>;
 	/**
 	 * Add the next group: the items that pass `predicate` and no earlier case,
 	 * sorted by `order`. `order` can be for a wider type than the group's.
 	 */
-	when<pred extends (value: R) => unknown, V extends GuardValue<pred>, S>(
+	when<pred extends (value: R) => unknown, V extends Guarded<R, pred>, S>(
 		predicate: pred,
 		order: Order<S> & ([V] extends [S] ? unknown : never),
-	): pred extends ((value: any) => value is infer n)
-		? OrderMatch<T, Exclude<R, n>, [...H, n]>
-		: OrderMatch<T, R, H>;
+	): AfterGuard<T, R, H, pred>;
 	/**
 	 * Add a last group for every item that no case matched, and return the
 	 * order. `build`, if given, sorts within the group.
@@ -236,9 +231,17 @@ class Builder<T> {
 
 	with(...args: unknown[]): Builder<T> {
 		const last = args.at(-1);
-		// A pattern is never a function or an `Order`, so this is the build.
+		// An order from another copy of the package has a different constructor.
+		const isOrder =
+			args.length > 1 &&
+			last &&
+			typeof last === 'object' &&
+			'_steps' in last &&
+			Array.isArray(last._steps) &&
+			'sort' in last &&
+			typeof last.sort === 'function';
 		const within =
-			typeof last === 'function' || last instanceof Order
+			typeof last === 'function' || isOrder
 				? (args.pop() as Within<T>)
 				: undefined;
 		// `(pattern, guard, build)`, as ts-pattern tells it apart: a function is not a pattern.
@@ -275,7 +278,7 @@ class Builder<T> {
 	): Builder<T> {
 		const earlier = this._tests;
 		const build =
-			within instanceof Order ? within : within && within(new Order<T>());
+			typeof within === 'function' ? within(new Order<T>()) : within;
 		const inEarlier = (value: T) => {
 			for (let i = 0; i < earlier.length; i++)
 				if (earlier[i]!(value)) return true;
@@ -328,7 +331,7 @@ class Builder<T> {
 				steps.push({
 					...step,
 					predicate: p
-						? (value) => p(value) && inGroup(value)
+						? (value) => inGroup(value) && p(value)
 						: inGroup,
 				});
 			}
